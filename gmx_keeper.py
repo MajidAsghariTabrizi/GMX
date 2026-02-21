@@ -19,7 +19,11 @@ logging.basicConfig(
 logger = logging.getLogger("GMX_Keeper")
 
 # Environment Variables
-WSS_URL = os.getenv("PRIMARY_RPC", os.getenv("WSS_URL", "wss://arbitrum-one-rpc.publicnode.com"))
+WSS_ENDPOINTS = [
+    "wss://arbitrum-one-rpc.publicnode.com",
+    "wss://endpoints.omniatech.io/v1/arbitrum/one/public",
+    "wss://arbitrum-rpc.publicnode.com"
+]
 GMX_ROUTER_ADDRESS = "0x7C68C7866A64FA2160F78EEaE12217FFbf871fa8"
 ORDER_CREATED_TOPIC = "0x4b7bdcb090b8ff4ebfc1fa77be312151d3840af7dd9bc289b5cfa59bd13cb0ed"
 
@@ -33,11 +37,13 @@ async def execute_order(event_data):
 async def subscribe_to_gmx_events():
     backoff = 1
     max_backoff = 60
+    endpoint_index = 0
 
     while True:
+        wss_url = WSS_ENDPOINTS[endpoint_index]
         try:
-            logger.info(f"Connecting to WSS endpoint: {WSS_URL}")
-            async with websockets.connect(WSS_URL) as ws:
+            logger.info(f"Connecting to WSS endpoint: {wss_url}")
+            async with websockets.connect(wss_url) as ws:
                 logger.info("Connected successfully. Subscribing to GMX V2 OrderCreated events...")
                 
                 # Subscription payload
@@ -92,6 +98,10 @@ async def subscribe_to_gmx_events():
         except Exception as e:
             logger.error(f"WebSocket error occurred: {e}. Reconnecting in {backoff} seconds...")
         
+        # Rotate endpoint on failure
+        endpoint_index = (endpoint_index + 1) % len(WSS_ENDPOINTS)
+        logger.info(f"Switching to next WSS endpoint: {WSS_ENDPOINTS[endpoint_index]}")
+
         await asyncio.sleep(backoff)
         backoff = min(backoff * 2, max_backoff)
 
